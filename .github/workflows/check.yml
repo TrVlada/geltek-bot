@@ -2,7 +2,7 @@ name: Проверка мест Гельтек
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # каждые 10 минут (GitHub может запускать с опозданием)
+    - cron: "*/30 * * * *"   # каждые 10 минут (GitHub может запускать с опозданием)
   workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
