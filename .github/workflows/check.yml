@@ -31,7 +31,7 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           GELTEK_STATE: .state/last.txt
-        run: python3 geltek_slots.py --background
+        run: python3 geltek_slots.py --background --report
 
       - name: Запомнить результат
         if: success()
