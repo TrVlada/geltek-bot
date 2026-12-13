@@ -1,0 +1,41 @@
+name: Проверка мест Гельтек
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # каждые 10 минут (GitHub может запускать с опозданием)
+  workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geltek-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Вспомнить прошлый результат
+        uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: geltek-state-${{ github.run_id }}
+          restore-keys: geltek-state-
+
+      - name: Проверить свободные места
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GELTEK_STATE: .state/last.txt
+        run: python3 geltek_slots.py --background
+
+      - name: Запомнить результат
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: geltek-state-${{ github.run_id }}
