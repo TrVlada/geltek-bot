@@ -29,6 +29,16 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+try:
+    from zoneinfo import ZoneInfo
+    MINSK = ZoneInfo("Europe/Minsk")
+except Exception:  # нет базы часовых поясов — берём местное время
+    MINSK = None
+
+
+def now():
+    return datetime.now(MINSK) if MINSK else datetime.now()
+
 HOST = "https://xn--c1aeaud6b4d.xn--90ais"  # гельтек.бел
 PAGE = HOST + "/skin-diagnostic-center/"
 API = HOST + "/local/ajax/minsk-booking.php"
@@ -184,20 +194,31 @@ def setup_telegram():
     print(f"Ваш chat id: {chat_id} (понадобится, если будете запускать проверку в GitHub Actions).")
 
 
+def tg_send(text, silent=False):
+    token, chat = tg_settings()
+    if not (token and chat):
+        return
+    try:
+        tg_call(token, "sendMessage", {"chat_id": chat, "text": text,
+                                       "disable_notification": "true" if silent else "false"})
+    except Exception as e:
+        print("Не удалось отправить в Telegram:", e, file=sys.stderr)
+
+
+def _as_text(s):
+    """Строка для AppleScript в кавычках (с русскими буквами)."""
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def notify(text):
     title = "Гельтек: есть места!"
     try:
         subprocess.run(["osascript", "-e",
-                        f'display notification {json.dumps(text[:200])} with title {json.dumps(title)} sound name "Glass"'],
+                        f'display notification {_as_text(text[:200])} with title {_as_text(title)} sound name "Glass"'],
                        check=False, timeout=10)
     except Exception:
         pass
-    token, chat = tg_settings()
-    if token and chat:
-        try:
-            tg_call(token, "sendMessage", {"chat_id": chat, "text": f"{title}\n{text}\n{PAGE}?booking=1"})
-        except Exception as e:
-            print("Не удалось отправить в Telegram:", e, file=sys.stderr)
+    tg_send(f"{title}\n{text}\n{PAGE}?booking=1")
 
 
 def format_result(dates, result):
@@ -213,7 +234,7 @@ def format_result(dates, result):
 
 
 def run_once():
-    stamp = datetime.now().strftime("%d.%m %H:%M")
+    stamp = now().strftime("%d.%m %H:%M")
     dates, result = check()
     text = format_result(dates, result)
     if text:
@@ -229,6 +250,8 @@ def main():
                     help="проверять постоянно с этим интервалом (не меньше 2 минут)")
     ap.add_argument("--background", action="store_true",
                     help="одна проверка для фонового запуска: уведомлять только о новых местах")
+    ap.add_argument("--report", action="store_true",
+                    help="вместе с --background: присылать в Telegram итог каждой проверки (без звука)")
     ap.add_argument("--setup-telegram", action="store_true", help="настроить уведомления в Telegram")
     ap.add_argument("--test-telegram", action="store_true", help="прислать пробное уведомление")
     args = ap.parse_args()
@@ -254,10 +277,17 @@ def main():
         try:
             text = run_once() or ""
         except Exception as e:
-            print(f"[{datetime.now():%d.%m %H:%M}] Ошибка проверки: {e}", file=sys.stderr)
+            print(f"[{now():%d.%m %H:%M}] Ошибка проверки: {e}", file=sys.stderr)
+            if args.report:
+                tg_send(f"⚠️ {now():%d.%m %H:%M} — проверка не удалась: {e}", silent=True)
             sys.exit(1)
         if text and text != last:
             notify(text)
+        elif args.report:
+            if text:
+                tg_send(f"🔎 {now():%d.%m %H:%M} — места по-прежнему есть:\n{text}\n{PAGE}?booking=1", silent=True)
+            else:
+                tg_send(f"🔎 {now():%d.%m %H:%M} — проверка выполнена, свободных мест нет.", silent=True)
         os.makedirs(os.path.dirname(os.path.abspath(state)), exist_ok=True)
         with open(state, "w", encoding="utf-8") as f:
             f.write(text)
@@ -278,7 +308,7 @@ def main():
                 notify(text)
             last = text
         except Exception as e:
-            print(f"[{datetime.now():%d.%m %H:%M}] Ошибка проверки: {e}", file=sys.stderr)
+            print(f"[{now():%d.%m %H:%M}] Ошибка проверки: {e}", file=sys.stderr)
         time.sleep(interval)
 
 
